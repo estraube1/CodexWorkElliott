@@ -10,10 +10,18 @@ from zoneinfo import ZoneInfo
 
 PACIFIC = ZoneInfo("America/Los_Angeles")
 SOURCES = {
-    "Code Connect": "https://raw.githubusercontent.com/figma/code-connect/main/README.md",
-    "Figma and FigJam plugin samples": "https://raw.githubusercontent.com/figma/plugin-samples/main/README.md",
-    "Figma REST API": "https://raw.githubusercontent.com/figma/rest-api-spec/main/README.md",
+    "dbt metric definitions": "https://raw.githubusercontent.com/dbt-labs/docs.getdbt.com/current/website/docs/docs/build/metrics-overview.md",
+    "OpenAI evaluation examples": "https://raw.githubusercontent.com/openai/evals/main/README.md",
+    "Sigma documentation index": "https://help.sigmacomputing.com/llms.txt",
 }
+ROLE = "Lead a Sales Operations data center of excellence at Figma."
+THEMES = [
+    "Resolve one ambiguous sales metric. Specify grain, denominator, exclusions and owner.",
+    "Design a Sigma dashboard around one decision a sales leader makes in forecast review.",
+    "Prototype a small Sales Ops tool in ChatGPT using synthetic inputs and acceptance examples.",
+    "Help a sales leader test their own tool against shared definitions while preserving autonomy.",
+    "Decide which leader-built prototype deserves shared ownership and maintenance.",
+]
 STAGES = [
     "Explore three distinct opportunities. Identify the stakeholder and friction in each.",
     "Develop competing solutions. Explain the tradeoffs and choose the most promising.",
@@ -34,27 +42,41 @@ def prepare(directory, stage):
     for name, url in SOURCES.items():
         try:
             with urlopen(url, timeout=10) as response:
-                excerpt = response.read(3500).decode("utf-8", errors="ignore").strip()
+                if name == "Sigma documentation index":
+                    index = response.read(2000000).decode("utf-8", errors="replace")
+                    lines = [line for line in index.splitlines() if line.startswith("- [")
+                             and any(term in line.lower() for term in ("data model", "metric", "workbook"))]
+                    excerpt = "\n".join(lines)[:3500]
+                else:
+                    excerpt = response.read(3500).decode("utf-8", errors="replace").strip()
         except (URLError, TimeoutError) as error:
             print(f"Could not read {name}: {error}")
             continue
         if excerpt:
             excerpts.append(f"{name}\n{url}\n{excerpt}")
     if not excerpts:
-        raise SystemExit("No Figma sources could be read")
+        raise SystemExit("No reference sources could be read")
 
     history = directory / "latest.md"
     prior = history.read_text()[:5000] if history.exists() else "No previous brief available."
-    role = os.getenv("FIGMA_FOCUS") or "Cross-functional work at Figma. The person's team and role are unknown."
+    today = datetime.now(PACIFIC).date()
+    role = os.getenv("FIGMA_FOCUS") or ROLE
     prompt = f"""Prepare a practical brief for a person working at Figma.
 Work context: {role}
+Daily focus: {THEMES[today.weekday() % len(THEMES)]}
+Responsibilities include data definitions, Sigma dashboards, prototyping in ChatGPT,
+and partnering with sales leaders who build their own tools. For the top proposal,
+name a decision-maker, a small pilot and a way to compare its output with an agreed example.
+Public sources illustrate methods. Treat Figma's stack, metric formulas and internal results as
+unknown unless specified above. Label example numbers as synthetic. Cite Sigma documentation
+for specific Sigma capabilities and avoid feature claims if those docs are unavailable.
 Current pass: {STAGES[stage]}
 Use the prior brief to refine or retire ideas. On a new date try a fresh angle.
 Distinguish documented capabilities from hypotheses about customers or coworkers.
 Support each proposed experiment with a relevant source URL from the excerpts.
 Include a concrete next step, a success measure and one uncertainty.
 Write under 350 words in Markdown, leading with the decision.
-Date in Pacific time: {datetime.now(PACIFIC).date()}
+Date in Pacific time: {today}
 
 Earlier brief:
 {prior}
@@ -73,7 +95,7 @@ def main():
     args = parser.parse_args()
     day, stage, in_window = schedule(datetime.now(PACIFIC))
     if args.command == "clock":
-        manual = os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
+        manual = os.getenv("GITHUB_EVENT_NAME") in {"workflow_dispatch", "push"}
         print(f"day={day}\nstage={3 if manual else stage}\nrun={str(manual or in_window).lower()}")
         return
     args.dir.mkdir(exist_ok=True, parents=True)
