@@ -18,7 +18,7 @@ concurrency:
 jobs:
   brief:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 27
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,7 +43,7 @@ jobs:
         if: steps.clock.outputs.run == 'true'
         run: |
           python3 -m venv "$RUNNER_TEMP/brief-env"
-          "$RUNNER_TEMP/brief-env/bin/pip" install --only-binary=:all: llama-cpp-python==0.3.16 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+          CMAKE_BUILD_PARALLEL_LEVEL=3 "$RUNNER_TEMP/brief-env/bin/pip" install llama-cpp-python==0.3.16
       - name: Load instruction model
         if: steps.clock.outputs.run == 'true'
         run: |
